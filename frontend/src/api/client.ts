@@ -54,7 +54,7 @@ async function request<T>(
   options: { method?: Method; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const { method = 'GET', body, signal } = options;
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`/console-api${path}`, {
     method,
     signal,
     ...(body === undefined
