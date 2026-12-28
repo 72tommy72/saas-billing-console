@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/console-api/(.*)", "destination": "https://saas-billing-api-tan.vercel.app/$1" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
