@@ -66,7 +66,6 @@ export function AuthPage({ route, demo }: { route: string; demo: boolean }) {
         const reply = await api.login({
           email: value(data, 'email'),
           password: value(data, 'password'),
-          remember: data.has('remember'),
         });
         if (reply.mfaRequired) setMfa(true);
         else window.location.assign('/overview');
