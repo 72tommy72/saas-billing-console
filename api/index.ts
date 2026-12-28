@@ -34,7 +34,7 @@ export default async function entry(req: any, res: any): Promise<void> {
             if (!key.includes('path')) rest.append(key, value);
         });
         const suffix = rest.toString();
-        req.url = '/' + forwarded[0].replace(/^\/+/, '') + (suffix ? '?' + suffix : '');
+        req.url = '/' + (forwarded[0] ?? '').replace(/^\/+/, '') + (suffix ? '?' + suffix : '');
     }
 
     return handler(req, res);
