@@ -16,6 +16,8 @@ import { ALLOW_WITHOUT_MFA_KEY } from '../decorators/allow-without-mfa.decorator
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { requestContext } from '../request-context';
 
+export const SESSION_COOKIE = 'saas_session';
+
 export interface AccessTokenPayload {
   sub: string;
   companyId: string;
@@ -106,9 +108,19 @@ export class JwtAuthGuard implements CanActivate {
 
   private extractBearerToken(request: AppRequest): string | undefined {
     const header = request.headers.authorization;
-    if (!header) return undefined;
-    const [scheme, value] = header.split(' ');
-    return scheme?.toLowerCase() === 'bearer' && value ? value : undefined;
+    if (header) {
+      const [scheme, value] = header.split(' ');
+      if (scheme?.toLowerCase() === 'bearer' && value) return value;
+    }
+    // The console keeps no token in the browser: the API hands it an httpOnly
+    // session cookie on sign-in and reads it back here.
+    const cookieHeader = request.headers.cookie;
+    if (!cookieHeader) return undefined;
+    const match = cookieHeader
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+    return match ? decodeURIComponent(match.slice(SESSION_COOKIE.length + 1)) : undefined;
   }
 
   private async resolveUser(token: string): Promise<AuthUser | null> {

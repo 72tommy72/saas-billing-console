@@ -6,13 +6,16 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { AuthUser } from '../../common/app-request';
 import { AllowWithoutMfa } from '../../common/decorators/allow-without-mfa.decorator';
 import { AuthThrottle } from '../../common/decorators/auth-throttle.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { SESSION_COOKIE } from '../../common/guards/jwt-auth.guard';
 import { JoiValidationPipe } from '../../common/pipes/joi-validation.pipe';
 import { ApiJoiBody } from '../../common/swagger';
 import { AuthService } from './auth.service';
@@ -80,8 +83,21 @@ export class AuthController {
       'Email + password -> token pair, or { mfaRequired, mfaToken } when two-factor is on',
   })
   @ApiJoiBody(loginSchema)
-  login(@Body(new JoiValidationPipe({ body: loginSchema })) body: LoginInput) {
-    return this.auth.login(body);
+  async login(
+    @Body(new JoiValidationPipe({ body: loginSchema })) body: LoginInput,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.auth.login(body);
+    // The console keeps no token in the browser, so the access token rides in an
+    // httpOnly cookie that the auth guard reads back on every request.
+    if ('accessToken' in result) {
+      const maxAge = 8 * 60 * 60;
+      res.setHeader(
+        'Set-Cookie',
+        `${SESSION_COOKIE}=${encodeURIComponent(result.accessToken)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`,
+      );
+    }
+    return result;
   }
 
   @Public()
