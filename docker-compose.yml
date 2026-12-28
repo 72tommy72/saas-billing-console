@@ -1,0 +1,67 @@
+# Local development / single-host deployment.
+#   docker compose up --build              # Postgres + migrations + API
+#   docker compose --profile stripe up     # ...plus Stripe CLI forwarding webhooks
+services:
+  db:
+    image: postgres:16-alpine
+    # Prisma stores UTC timestamps; keep the server in UTC too (see docs/database.md).
+    command: ["postgres", "-c", "timezone=UTC"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: saas_billing
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Also creates the saas_test database used by `npm run test:e2e`.
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d saas_billing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build: .
+    command: ["npx", "prisma", "migrate", "deploy"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/saas_billing?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/saas_billing?schema=public
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  stripe-cli:
+    image: stripe/stripe-cli:latest
+    profiles: ["stripe"]
+    command: >
+      listen --forward-to api:3000/api/v1/webhooks/stripe
+      --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.paused,customer.subscription.resumed,invoice.created,invoice.finalized,invoice.updated,invoice.paid,invoice.payment_failed,invoice.voided,invoice.marked_uncollectible,invoice_payment.paid,payment_intent.payment_failed,charge.refunded
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY}
+    depends_on:
+      - api
+
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["mail"]
+    ports:
+      - "8025:8025"   # web UI
+      - "1025:1025"   # SMTP (set SMTP_URL=smtp://mailpit:1025 for the api container)
+
+volumes:
+  pgdata:

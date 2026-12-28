@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { PaymentsModule } from '../payments/payments.module';
+import { BillingController } from './billing.controller';
+import { BillingService } from './billing.service';
+import { InvoiceSyncService } from './invoice-sync.service';
+
+@Module({
+  imports: [PaymentsModule],
+  controllers: [BillingController],
+  providers: [BillingService, InvoiceSyncService],
+  exports: [BillingService, InvoiceSyncService],
+})
+export class BillingModule {}

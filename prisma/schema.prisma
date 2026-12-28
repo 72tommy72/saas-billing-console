@@ -1,0 +1,380 @@
+// Prisma schema for the SaaS Billing System.
+// Money is always stored as integers in the currency's minor unit (e.g. cents).
+// Stripe is the source of truth for subscription / invoice / payment state; the
+// tables below are projections updated by verified, de-duplicated webhooks.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  USER
+}
+
+enum BillingInterval {
+  DAY
+  WEEK
+  MONTH
+  YEAR
+}
+
+/// Mirrors Stripe subscription statuses.
+enum SubscriptionStatus {
+  INCOMPLETE
+  INCOMPLETE_EXPIRED
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+  PAUSED
+}
+
+/// Mirrors Stripe invoice statuses.
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  UNCOLLECTIBLE
+  VOID
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+  STRIPE
+}
+
+/// What a single-use emailed link (UserToken) is allowed to do.
+enum UserTokenPurpose {
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+  /// Confirms a self-service change of the sign-in email; `email` is the NEW address.
+  EMAIL_CHANGE
+}
+
+/// An invitation that has passed `expiresAt` while PENDING is reported as expired.
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+/// The tenant. Every tenant-owned row carries a companyId.
+model Company {
+  id               String    @id @default(uuid())
+  name             String
+  email            String    @unique
+  phone            String?
+  address          String?
+  stripeCustomerId String?   @unique
+  /// Soft delete: deactivated companies cannot sign in. Billing history is never deleted.
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  users         User[]
+  invitations   Invitation[]
+  subscriptions Subscription[]
+  invoices      Invoice[]
+  payments      Payment[]
+  auditLogs     AuditLog[]
+}
+
+model User {
+  id        String  @id @default(uuid())
+  email     String  @unique
+  /// bcrypt hash. Omitted from every query result by default (see PrismaService).
+  password  String
+  name      String?
+  role      Role    @default(USER)
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  /// Set when the user proves they own `email` (verification link or password reset).
+  emailVerifiedAt   DateTime?
+  /// "Sign out everywhere": access tokens issued before this instant are rejected.
+  sessionsValidFrom DateTime?
+
+  /// TOTP secret, AES-256-GCM encrypted with MFA_ENCRYPTION_KEY. Omitted by default.
+  /// Set with a null mfaEnabledAt while enrolment is pending confirmation.
+  mfaSecret         String?
+  mfaEnabledAt      DateTime?
+  /// Last accepted TOTP time step: a code is never accepted twice (RFC 6238 §5.2).
+  mfaLastUsedStep   Int?
+  /// SHA-256 hashes of the unused one-time recovery codes. Omitted by default.
+  mfaRecoveryCodes  String[]  @default([])
+  mfaFailedAttempts Int       @default(0)
+  mfaLockedUntil    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments        Payment[]
+  refreshTokens   RefreshToken[]
+  userTokens      UserToken[]
+  invitationsSent Invitation[]   @relation("InvitationsSent")
+  auditLogs       AuditLog[]
+
+  /// Serves both tenant filtering and the newest-first user list (see docs/performance.md).
+  @@index([companyId, createdAt])
+}
+
+/// Opaque refresh tokens, stored as SHA-256 hashes and rotated on every use.
+model RefreshToken {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Single-use tokens sent by email (password reset, email verification). Only the
+/// SHA-256 hash is stored. A token is bound to the address it was sent to.
+model UserToken {
+  id        String           @id @default(uuid())
+  userId    String
+  purpose   UserTokenPurpose
+  tokenHash String           @unique
+  email     String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+/// A pending seat: the invitee accepts by email link and chooses their own password.
+/// Only the SHA-256 hash of the link token is stored.
+model Invitation {
+  id             String           @id @default(uuid())
+  companyId      String
+  email          String
+  name           String?
+  role           Role
+  tokenHash      String           @unique
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  /// When the link was last emailed (resend cool-down).
+  lastSentAt     DateTime         @default(now())
+  invitedById    String?
+  acceptedAt     DateTime?
+  acceptedUserId String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invitedBy User?   @relation("InvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  /// Seat counting (pending, not expired) and duplicate checks.
+  @@index([companyId, status])
+  /// Newest-first admin list.
+  @@index([companyId, createdAt])
+}
+
+model Plan {
+  id              String          @id @default(uuid())
+  name            String          @unique
+  description     String?
+  /// Price in the currency's minor unit (e.g. 1999 = $19.99).
+  unitAmount      Int
+  /// ISO 4217 code, lowercase (Stripe convention).
+  currency        String          @default("usd")
+  interval        BillingInterval @default(MONTH)
+  trialDays       Int?
+  isActive        Boolean         @default(true)
+  /// Entitlements, e.g. { "maxUsers": 10, "auditLog": true }.
+  features        Json
+  stripeProductId String?         @unique
+  stripePriceId   String?         @unique
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  companyId            String
+  planId               String
+  stripeCustomerId     String
+  stripeSubscriptionId String             @unique
+  /// Snapshot of the price the company is actually paying (plans can be re-priced).
+  stripePriceId        String?
+  unitAmount           Int?
+  currency             String?
+  interval             BillingInterval?
+  status               SubscriptionStatus
+  cancelAtPeriodEnd    Boolean            @default(false)
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  startedAt            DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  /// `created` timestamp of the newest Stripe event applied; older events are skipped.
+  lastEventAt          DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices Invoice[]
+
+  @@index([companyId, status])
+  @@index([planId])
+}
+
+model Invoice {
+  id                   String        @id @default(uuid())
+  companyId            String
+  subscriptionId       String?
+  stripeInvoiceId      String        @unique
+  stripeSubscriptionId String?
+  number               String?
+  status               InvoiceStatus
+  currency             String
+  subtotal             Int
+  total                Int
+  amountDue            Int
+  amountPaid           Int
+  amountRemaining      Int
+  hostedInvoiceUrl     String?
+  invoicePdfUrl        String?
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  dueDate              DateTime?
+  paidAt               DateTime?
+  attemptCount         Int           @default(0)
+  nextPaymentAttempt   DateTime?
+  lastEventAt          DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  subscription Subscription?     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  lines        InvoiceLineItem[]
+  payments     Payment[]
+
+  @@index([companyId, createdAt])
+  @@index([subscriptionId])
+  @@index([stripeSubscriptionId])
+}
+
+model InvoiceLineItem {
+  id               String    @id @default(uuid())
+  invoiceId        String
+  stripeLineItemId String
+  description      String?
+  amount           Int
+  currency         String
+  quantity         Int?
+  stripePriceId    String?
+  periodStart      DateTime?
+  periodEnd        DateTime?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  /// PaymentIntent id (pi_...), or the InvoicePayment id for non-PaymentIntent payments.
+  stripePaymentId  String        @unique
+  stripeChargeId   String?
+  /// Legacy column written by the removed POST /payments endpoint. Not written anymore.
+  userId           String?
+  companyId        String
+  invoiceId        String?
+  /// Legacy free-text invoice reference from the removed POST /payments endpoint.
+  legacyInvoiceRef String?
+  amount           Int
+  amountRefunded   Int           @default(0)
+  currency         String
+  status           PaymentStatus
+  failureMessage   String?
+  paidAt           DateTime?
+  lastEventAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([userId])
+  @@index([invoiceId])
+}
+
+/// Every Stripe webhook delivery is stored here first. The unique stripeEventId
+/// guarantees each event's effects are applied at most once.
+model WebhookEvent {
+  id             String             @id @default(uuid())
+  stripeEventId  String             @unique
+  type           String
+  status         WebhookEventStatus @default(PENDING)
+  attempts       Int                @default(1)
+  payload        Json
+  lastError      String?
+  notes          String?
+  eventCreatedAt DateTime
+  processedAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([type])
+}
+
+model AuditLog {
+  id          String         @id @default(uuid())
+  companyId   String?
+  actorUserId String?
+  actorType   AuditActorType
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  requestId   String?
+  createdAt   DateTime       @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actor   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+}

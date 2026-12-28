@@ -1,0 +1,257 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: block;
+  src: url('/fonts/material-symbols-outlined.woff2') format('woff2');
+}
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    overscroll-behavior: none;
+  }
+  main > :first-child {
+    margin-top: 0 !important;
+  }
+  main > :last-child {
+    margin-bottom: 0 !important;
+  }
+  :focus-visible {
+    outline: 2px solid #5144d3;
+    outline-offset: 2px;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+@layer components {
+  .material-symbols-outlined {
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    font-size: 24px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    direction: ltr;
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+  }
+  .workspace-logout {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem;
+    margin-left: 0.5rem;
+    color: #5a6073;
+    border-radius: 0.5rem;
+  }
+  .workspace-logout > span {
+    font-size: 19px;
+  }
+  .workspace-mobile-dock,
+  .workspace-mobile {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .workspace-sidebar {
+    display: none;
+  }
+  .workspace-frame {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .workspace-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-left: 0 !important;
+  }
+  .workspace-header {
+    left: 0 !important;
+    width: 100% !important;
+    padding-inline: 1rem !important;
+  }
+  .workspace-header > div:first-child {
+    display: none;
+  }
+  .workspace-header > div:last-child {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .workspace-main {
+    padding-inline: 0 !important;
+    padding-bottom: 1rem;
+  }
+  .workspace-main > div > div {
+    padding-inline: 1rem;
+  }
+  .workspace-main > div {
+    min-width: 0;
+  }
+  .workspace-identity {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .workspace-mobile-dock {
+    display: block;
+    position: relative;
+    flex: 0 0 auto;
+    z-index: 50;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: white;
+  }
+  .workspace-mobile-simulation {
+    padding: 0.25rem 0.5rem;
+    background: #e1e3ff;
+    color: #404657;
+    text-align: center;
+    font-size: 0.65rem;
+    line-height: 1rem;
+    font-weight: 600;
+  }
+  .workspace-mobile {
+    display: flex;
+    justify-content: space-around;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding: 1rem 0.5rem;
+    background: white;
+    border-top: 1px solid #e2e8f0;
+    color: #463ad6;
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+}
+@media (max-width: 767px) {
+  .auth-brand-panel {
+    padding: 1.25rem;
+  }
+  .auth-brand-panel > :not(.auth-brand-mark) {
+    display: none;
+  }
+  .workspace-mobile [aria-current='page'] {
+    color: #2e24b8;
+    text-decoration: underline;
+    text-underline-offset: 0.35rem;
+  }
+  .responsive-invoice-table
+    :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(7)) {
+    display: none;
+  }
+  .responsive-invoice-table :is(th, td) {
+    padding-inline: 0.55rem;
+  }
+}
+
+@layer components {
+  .horizontal-scroll {
+    display: grid;
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+    min-width: 0;
+  }
+  .horizontal-scroll[data-overflow='true'] {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 1.75rem;
+  }
+  .horizontal-scroll-window {
+    grid-column: 2;
+    grid-row: 1;
+    position: relative;
+    min-width: 0;
+  }
+  .horizontal-scroll-viewport {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .horizontal-scroll-viewport::-webkit-scrollbar {
+    display: none;
+  }
+  .horizontal-scroll-arrow {
+    grid-row: 1;
+    align-self: start;
+    justify-self: center;
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.875rem;
+    margin-top: 0.375rem;
+    border-radius: 0.5rem;
+    @apply bg-surface-container text-primary hover:bg-primary-fixed;
+  }
+  .horizontal-scroll-arrow[hidden] {
+    display: none;
+  }
+  .horizontal-scroll-arrow:first-child {
+    grid-column: 1;
+  }
+  .horizontal-scroll-arrow:last-child {
+    grid-column: 3;
+  }
+  .horizontal-scroll[data-scroll-align='center'] > .horizontal-scroll-arrow {
+    align-self: center;
+    margin-top: 0;
+  }
+  .horizontal-scroll-fade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 0.9rem;
+    pointer-events: none;
+  }
+  .horizontal-scroll-fade-left {
+    left: 0;
+    @apply bg-gradient-to-r from-surface-container-lowest to-transparent;
+  }
+  .horizontal-scroll-fade-right {
+    right: 0;
+    @apply bg-gradient-to-l from-surface-container-lowest to-transparent;
+  }
+}
+
+/* Desktop auth screens occupy exactly one viewport: the page itself never
+   scrolls, and the form column scrolls on its own only when the window is
+   genuinely short (a landscape phone, a squat laptop window). Auto margins
+   centre the card and collapse to zero once it overflows, so nothing is
+   clipped off the top. */
+@media (min-width: 1024px) {
+  .auth-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .auth-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    justify-content: flex-start;
+  }
+  .auth-scroll > :first-child {
+    margin-top: auto;
+  }
+  .auth-scroll > :last-child {
+    margin-bottom: auto;
+  }
+}
