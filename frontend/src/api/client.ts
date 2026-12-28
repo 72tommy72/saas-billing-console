@@ -44,13 +44,17 @@ export class ApiError extends Error {
     super(body.message ?? 'The request could not be completed.');
   }
 }
+// The console talks to the deployed API directly; the origin is allowed by the API's CORS list.
+const API_BASE =
+  ((import.meta.env.VITE_API_URL as string | undefined) ?? 'https://saas-billing-api-tan.vercel.app/api/v1').replace(/\/+$/, '');
+
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 async function request<T>(
   path: string,
   options: { method?: Method; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const { method = 'GET', body, signal } = options;
-  const res = await fetch(`/console-api${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method,
     signal,
     ...(body === undefined
