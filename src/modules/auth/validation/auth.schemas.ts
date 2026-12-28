@@ -20,12 +20,15 @@ export const registerSchema = Joi.object<RegisterInput>({
 export interface LoginInput {
   email: string;
   password: string;
+  /** The console's "Remember this device" switch. */
+  remember?: boolean;
 }
 
 export const loginSchema = Joi.object<LoginInput>({
   email: emailSchema.required(),
   // Deliberately no complexity rules here: never reveal the policy on login.
   password: Joi.string().min(1).max(200).required(),
+  remember: Joi.boolean().optional(),
 });
 
 export interface RefreshInput {
