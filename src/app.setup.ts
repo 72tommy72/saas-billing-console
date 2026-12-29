@@ -17,6 +17,19 @@ export function configureApp(app: NestExpressApplication): void {
   app.disable('x-powered-by');
 
   app.use(requestContextMiddleware());
+  // Vercel forwards the original path as a ?path= query parameter for the single-function entry.
+  // Drop it here too, so query validation never sees a parameter the client did not send.
+  app.use((req: { url?: string; query?: Record<string, unknown> }, _res: unknown, next: () => void) => {
+    if (req.query && 'path' in req.query) delete req.query.path;
+    if (typeof req.url === 'string' && req.url.includes('path=')) {
+      const [pathname, search] = req.url.split('?');
+      const params = new URLSearchParams(search ?? '');
+      params.delete('path');
+      const rest = params.toString();
+      req.url = rest ? `${pathname}?${rest}` : pathname;
+    }
+    next();
+  });
   app.use(helmet());
 
   const frontendUrl = config.get('FRONTEND_URL', { infer: true });
