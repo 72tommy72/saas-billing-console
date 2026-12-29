@@ -19,6 +19,7 @@ export function AuthPage({ route, demo }: { route: string; demo: boolean }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [mfa, setMfa] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
@@ -81,6 +82,25 @@ export function AuthPage({ route, demo }: { route: string; demo: boolean }) {
       setBusy(false);
     }
   };
+  // One-click demo access: the portfolio reviewer should never have to type credentials.
+  const demoLogin = async () => {
+    if (demoBusy) return;
+    setDemoBusy(true);
+    setError('');
+    try {
+      const reply = await api.login({
+        email: 'ops@nilecloud.demo',
+        password: 'SaasDemo12345',
+        remember: true,
+      });
+      if (reply.mfaRequired) setMfa(true);
+      else window.location.assign('/overview');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setDemoBusy(false);
+    }
+  };
   const common = {
     submit,
     error,
@@ -88,6 +108,8 @@ export function AuthPage({ route, demo }: { route: string; demo: boolean }) {
     togglePassword: () => setShowPassword((v) => !v),
     busy,
     demo,
+    demoLogin,
+    demoBusy,
   };
   if (route === '/signup')
     return (

@@ -8,6 +8,8 @@ interface Props {
   togglePassword: () => void;
   busy: boolean;
   demo: boolean;
+  demoLogin: () => void;
+  demoBusy: boolean;
 }
 export function LoginView(p: Props) {
   return (
@@ -169,6 +171,31 @@ export function LoginView(p: Props) {
                     </h2>
                     <p className="font-body-dense text-body-dense text-on-surface-variant">
                       {'Enter your credentials to access your billing console.'}
+                    </p>
+                  </div>
+                  <div className="mb-6 rounded-xl border border-outline-variant/60 bg-surface-container-low p-4">
+                    <p className="font-label-default text-label-default text-on-surface mb-2">
+                      {'Demo access'}
+                    </p>
+                    <button
+                      className="w-full h-10 rounded-lg bg-primary text-on-primary font-label-default text-label-default flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60 transition-opacity"
+                      disabled={p.demoBusy}
+                      onClick={p.demoLogin}
+                      type="button"
+                    >
+                      <span className="material-symbols-outlined text-lg">
+                        {'bolt'}
+                      </span>
+                      <span>
+                        {p.demoBusy
+                          ? 'Signing in…'
+                          : 'Sign in as the demo operator'}
+                      </span>
+                    </button>
+                    <p className="mt-2 font-caption text-caption text-on-surface-variant">
+                      {
+                        'Sample data only: a demo company with one plan, four invoices and no real customers.'
+                      }
                     </p>
                   </div>
                   <form
